@@ -1,0 +1,41 @@
+name: Build plug-in
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: TrackSynth-Windows-VST3
+          - os: macos-latest
+            name: TrackSynth-macOS-VST3-AU
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCOPY_AFTER_BUILD=OFF
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Collect plug-ins
+        shell: bash
+        run: |
+          mkdir dist
+          cp -R build/TrackSynth_artefacts/*/VST3/*.vst3 dist/ 2>/dev/null || cp -R build/TrackSynth_artefacts/VST3/*.vst3 dist/
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp -R build/TrackSynth_artefacts/AU/*.component dist/
+            for f in dist/*; do codesign --force --deep -s - "$f"; done
+          fi
+          ls -R dist | head -30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist
